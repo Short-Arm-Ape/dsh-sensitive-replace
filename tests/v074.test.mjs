@@ -199,12 +199,12 @@ test('纯函数 appendReplacementNotice：count=0 原样返回；冻结且不改
   assert.ok(out.messages[1].content[0].text.includes('2 处'))
 })
 
-test('状态行：报 stripEmojiOn400 / notifyReplaced / armedRetries，版本 0.7.5', async () => {
+test('状态行：报 stripEmojiOn400 / notifyReplaced / armedRetries，版本 0.8.0', async () => {
   const f = mount(stub([]))
   try {
     const s = await f.tool('sensitive_replace_status').execute({})
-    assert.equal(PLUGIN_VERSION, '0.7.5')
-    assert.equal(s.version, '0.7.5')
+    assert.equal(PLUGIN_VERSION, '0.8.0')
+    assert.equal(s.version, '0.8.0')
     assert.equal(s.stripEmojiOn400, true)
     assert.equal(s.notifyReplaced, true)
     assert.equal(s.armedRetries, 0)
