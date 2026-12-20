@@ -1,7 +1,7 @@
 {
   "name": "dsh-sensitive-replace",
-  "version": "0.7.5",
-  "description": "敏感字符自动替换：按用户维护的 YAML 屏蔽表（全局 / 按 Provider ID / 模型，默认 $DSH_HOME/sensitive-blocklist.yaml）在内容进入会话上下文前替换命中字符，规避 DeepSeek 官方 Content Exists Risk 400；出网前还会把字符串里的孤立代理项修成 U+FFFD（否则 provider 会把整条请求判成非法 JSON）。兼容 DSH 0.2.0-rc.x",
+  "version": "0.8.0",
+  "description": "敏感字符自动替换：按用户维护的 YAML 屏蔽表（全局 / 按 Provider ID / 模型，默认 $DSH_HOME/sensitive-blocklist.yaml）在内容进入会话上下文前替换命中字符，规避 DeepSeek 官方 Content Exists Risk 400；出网前还会把字符串里的孤立代理项修成 U+FFFD（否则 provider 会把整条请求判成非法 JSON）；可记录 400 时的本机请求索引，并在设置页编辑屏蔽表。兼容 DSH 0.2.0-rc.x / 0.3.0-rc.x",
   "type": "module",
   "icon": "icon.svg",
   "main": "lib/index.js",
@@ -12,10 +12,12 @@
       "default": "./lib/index.js"
     },
     "./locale/*.json": "./locale/*.json",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./client": "./client/client.js"
   },
   "files": [
     "lib",
+    "client",
     "locale",
     "icon.svg",
     "README.md",
@@ -28,6 +30,12 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   },
   "license": "MIT",
@@ -57,8 +65,8 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
     "@deepseek-ai/schemastery": "^3.18.1-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-llm": "^0.1.0-rc.6 || ^0.2.0-rc.1"
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-rc.2"
   },
   "dependencies": {
     "js-yaml": "^4.3.2"

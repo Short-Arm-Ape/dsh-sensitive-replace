@@ -1,5 +1,46 @@
 # dsh-sensitive-replace — 变更记录
 
+## v0.8.0（400 记录 + 屏蔽表编辑器 + 命中列表）
+
+### 4.1 400 记录
+
+1. 收到 400 时，把**当时出网的那份请求**写进本机 `$DSH_HOME/sensitive-replace/400-records.jsonl`
+   （一行一条 JSON；`record400` 默认开，`record400Keep` 默认 200 条，`record400Path` 可改路径）。
+   记录含请求原文、时间、会话、轮/步、provider / model、状态、请求字节数、消息数、
+   可疑码位清单、命中规则编号与记录偏移。
+2. **原文只在本机**：`sensitive_replace_status`、设置页的「400 记录索引」与日志只给索引。
+3. `sensitive_replace_status` 增加 `records400Path` / `records400Count` / `records400`；
+   状态行在有记录时多一段 `｜400 记录 N 条（最近偏移 …）`。
+4. 新增 `lib/records.js`。还没有 400 时不会建 `sensitive-replace/` 目录。
+
+### 4.2 屏蔽表编辑器
+
+1. 新增设置页 **设置 → 屏蔽表** 与宿主接口 `/sensitive-replace/state|validate|save`
+   （`editorGui` 默认开；没有 web 服务的 profile 自动跳过）。
+2. 三级结构（`global` / `providers.<id>` / `<id>.models.<model>`）可增删改；每条规则可选
+   「字面量 / 码位 / `re:` 正则」，旁边显示该规则命中次数；下方是命中列表与 400 记录索引。
+3. 保存前用插件自己的 `parseBlocklist` 校验；按行做最小改动写回，**只动改过的行，注释保留**；
+   保存后按 mtime 热重载，下一请求即生效、不用重启。文件被别处改过返回 409；跨站 POST 返回 403。
+4. 浏览器 ↔ 宿主之间规则文本一律用 `\u{XXXX}` 码位转义形态（只传 ASCII）；「在本页显示字形」
+   只影响本机显示。新增 `lib/editor.js`、`lib/gui-host.js` 与客户端半区 `client/client.js`。
+5. **YAML 锚点/别名**：一份规则用 `&name` 定义、另一处用 `*name` 引用时，编辑器能读能改；
+   一旦改到这份共享列表，就把别名展开成各自独立的列表（其余行与注释保留）；没改动时原文不变。
+6. `state.editable` 现在同时看 YAML 能否解析与能否按行改写；不能改写时理由随 `editReasons` 返回。
+   点「刷新」会清掉旧的报错条。
+
+### 4.3 命中列表
+
+1. 设置页的命中列表直接读 `sensitive_replace_status` 同源的 `ruleHits`
+   （编号 / 位置 / 次数 / 距今秒数），不另起一套计数。
+
+### 其他
+
+- `package.json` 增加 `dsh.client`（web，注入 `@deepseek-ai/dsh-client-ui-settings`）、
+  `exports["./client"]`；peer 范围加 `^0.3.0-rc.2`。
+- 类型声明：`Config` 补 `record400` / `record400Keep` / `record400Path` / `editorGui`；
+  新增 `redactRules` / `safeParseError` 导出声明。
+- 新增 `tests/v080.test.mjs`（18 条），全量 **99 条**。
+
 ## v0.7.5（出网前修掉孤立代理项 —— 它会让整条请求被判「非法 JSON」）
 
 2026-11-11 抓包实证：某个会话从 turn 243 起**每一轮**都 400，重启无效。给 DeepSeek 适配器临时加日志后

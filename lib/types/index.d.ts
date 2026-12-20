@@ -1,5 +1,5 @@
 /**
- * dsh-sensitive-replace — 敏感字符在「进上下文 + 出网前」两个关口自动替换（v0.7.1）
+ * dsh-sensitive-replace — 敏感字符在「进上下文 + 出网前」两个关口自动替换（v0.8.0）
  *
  * 背景：DeepSeek 官方 API 内容审核对特定字符（部分 emoji 码位组合等）硬命中——
  * 请求上下文只要含它即返回 400 "Content Exists Risk"。本插件按
@@ -122,7 +122,7 @@ import type { ContentBlock, GenerateOptions, Message } from '@deepseek-ai/dsh-ll
 export declare const name = "agent-sensitive-replace";
 export declare const inject: readonly ["tools"];
 /** 本构建版本，随 package.json 同步；经 sensitive_replace_status 暴露 */
-export declare const PLUGIN_VERSION = "0.7.5";
+export declare const PLUGIN_VERSION = "0.8.0";
 export interface Config {
     /** 插件总开关 */
     enabled: boolean;
@@ -148,10 +148,18 @@ export interface Config {
     stripEmojiOn400: boolean;
     /** v0.7.4：真的替换过时，往请求末尾追加一条给模型看的说明（占位符不是原文、别照抄），默认开 */
     notifyReplaced: boolean;
-    /** v0.7.5：出网前把字符串里的孤立代理项（半个 UTF-16 代理对）换成 U+FFFD，默认开 */
-    fixLoneSurrogates: boolean;
-    /** **已废弃**（v0.7.4 起没有窗口了）；保留字段只为旧配置不报错 */
-    aggressiveMs: number;
+      /** v0.7.5：出网前把字符串里的孤立代理项（半个 UTF-16 代理对）换成 U+FFFD，默认开 */
+      fixLoneSurrogates: boolean;
+      /** v0.8.0：400 时把当时出网的请求写进本机 JSONL（默认开）；原文只在本机 */
+      record400: boolean;
+      /** v0.8.0：400 记录最多保留最近多少条（默认 200） */
+      record400Keep: number;
+      /** v0.8.0：400 记录文件路径（缺省 $DSH_HOME/sensitive-replace/400-records.jsonl） */
+      record400Path: string;
+      /** v0.8.0：是否注册设置页的屏蔽表编辑器（默认开；没有 web 服务的 profile 自动跳过） */
+      editorGui: boolean;
+      /** **已废弃**（v0.7.4 起没有窗口了）；保留字段只为旧配置不报错 */
+      aggressiveMs: number;
     /** **已废弃**（常开剥离等于把 emoji 剥给所有请求）；保留字段只为旧配置不报错 */
     aggressive: boolean;
     /** 滑动窗口内最多自动重试几次（防 400 循环） */
@@ -171,25 +179,33 @@ export declare const Config: z<Schemastery.ObjectS<{
     detectUnfiltered: z<boolean, boolean>;
     recoverOn400: z<boolean, boolean>;
     stripEmojiOn400: z<boolean, boolean>;
-    notifyReplaced: z<boolean, boolean>;
-    fixLoneSurrogates: z<boolean, boolean>;
-    aggressiveMs: z<number, number>;
+      notifyReplaced: z<boolean, boolean>;
+      fixLoneSurrogates: z<boolean, boolean>;
+      record400: z<boolean, boolean>;
+      record400Keep: z<number, number>;
+      record400Path: z<string, string>;
+      editorGui: z<boolean, boolean>;
+      aggressiveMs: z<number, number>;
     aggressive: z<boolean, boolean>;
     maxRecoveries: z<number, number>;
     blocklistPath: z<string, string>;
     createBlocklistIfMissing: z<boolean, boolean>;
     replaceWith: z<string, string>;
-}>, Schemastery.ObjectT<{
-    enabled: z<boolean, boolean>;
-    autoReplace: z<boolean, boolean>;
-    dispatchScrub: z<boolean, boolean>;
-    scrubDurableRequests: z<boolean, boolean>;
-    detectUnfiltered: z<boolean, boolean>;
-    recoverOn400: z<boolean, boolean>;
-    stripEmojiOn400: z<boolean, boolean>;
-    notifyReplaced: z<boolean, boolean>;
-    fixLoneSurrogates: z<boolean, boolean>;
-    aggressiveMs: z<number, number>;
+  }>, Schemastery.ObjectT<{
+      enabled: z<boolean, boolean>;
+      autoReplace: z<boolean, boolean>;
+      dispatchScrub: z<boolean, boolean>;
+      scrubDurableRequests: z<boolean, boolean>;
+      detectUnfiltered: z<boolean, boolean>;
+      recoverOn400: z<boolean, boolean>;
+      stripEmojiOn400: z<boolean, boolean>;
+      notifyReplaced: z<boolean, boolean>;
+      fixLoneSurrogates: z<boolean, boolean>;
+      record400: z<boolean, boolean>;
+      record400Keep: z<number, number>;
+      record400Path: z<string, string>;
+      editorGui: z<boolean, boolean>;
+      aggressiveMs: z<number, number>;
     aggressive: z<boolean, boolean>;
     maxRecoveries: z<number, number>;
     blocklistPath: z<string, string>;
@@ -328,5 +344,9 @@ export interface RuleIndex {
  * 构造规则编号表（v0.7.0）。编号只用于把「哪条规则在起作用」说清楚：
  * `sensitive_replace_status.ruleHits` 的 `n` 就是这个编号，`scope` 是 `scopeOf` 的值。
  */
-export declare function ruleIndex(bl: Blocklist): RuleIndex;
-export declare function apply(ctx: Context, config: Config): void;
+  export declare function ruleIndex(bl: Blocklist): RuleIndex;
+  /** v0.8.0：把文本里命中的规则文本换成 `[#n]`（不暴露规则原文） */
+  export declare function redactRules(text: string, bl: Blocklist): string;
+  /** v0.8.0：YAML 解析错误只保留类型、行、列，丢掉可能含屏蔽词原文的片段 */
+  export declare function safeParseError(parseError: unknown): unknown;
+  export declare function apply(ctx: Context, config: Config): void;

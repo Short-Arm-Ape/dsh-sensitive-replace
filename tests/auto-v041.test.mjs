@@ -234,7 +234,12 @@ test('detectUnfiltered=false 时不注册出网前扫描', () => {
   const doc = blocklistDoc(`global:\n  - '${RULE}'\n`)
   try {
     const f = mount(doc.path, { detectUnfiltered: false })
-    assert.equal(f.handlers.has('llm/stream'), false)
+    // v0.8.0：dispatchScrub 与 detectUnfiltered 都关时，只剩 400 记录用的「只缓存、不改写」监听器
+    const streams = f.handlers.get('llm/stream') ?? []
+    assert.equal(streams.length, 1, '只应有 400 记录的缓存监听器')
+    let nexted = false
+    streams[0]({ provider: 'p', model: 'm', messages: [] }, () => { nexted = true })
+    assert.equal(nexted, true, '缓存监听器必须原样 next()')
   } finally {
     doc.cleanup()
   }

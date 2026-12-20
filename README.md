@@ -1,6 +1,6 @@
 # dsh-sensitive-replace
 
-敏感字符自动替换插件（v0.7.5）：
+敏感字符自动替换插件（v0.8.0）：
 
 按用户自行维护的屏蔽表文档，在**内容进入会话上下文之前**、以及**请求出网之前**两个关口把命中字符替换为占位符，
 从源头规避 DeepSeek 官方 API 的 `Content Exists Risk` 400（根因：特定政治敏感字符会命中官方审核）。
@@ -39,8 +39,8 @@ dsh plugin --profile web add dsh-sensitive-replace
 本包 `lib/` 是入库的，没有构建步骤：
 
 ```bash
-# GitHub（可添加 #<tag> 或 #<commit> 参数指定版本，如下方所示的 #v0.7.2 ）
-dsh plugin --profile web add github:Short-Arm-Ape/dsh-sensitive-replace#v0.7.2
+# GitHub（可添加 #<tag> 或 #<commit> 参数指定版本，如下方所示的 #v0.8.0 ）
+dsh plugin --profile web add github:Short-Arm-Ape/dsh-sensitive-replace#v0.8.0
 
 # Gitee（国内镜像）
 dsh plugin --profile web add git+https://gitee.com/Short_Arm_Ape/dsh-sensitive-replace.git
@@ -56,13 +56,13 @@ dsh plugin --profile web add git+https://gitee.com/Short_Arm_Ape/dsh-sensitive-r
 ### 方式三：本地 tarball
 
 ```bash
-dsh plugin --profile web add /abs/path/dsh-sensitive-replace-0.7.2.tgz
+dsh plugin --profile web add /abs/path/dsh-sensitive-replace-0.8.0.tgz
 ```
 
 ### 方式四：作为普通 npm 依赖安装 + 手动编辑 `cordis.patch.yml`
 
 ```bash
-npm install /abs/path/dsh-sensitive-replace-0.7.2.tgz     # 或放进 profile 的依赖里
+npm install /abs/path/dsh-sensitive-replace-0.8.0.tgz     # 或放进 profile 的依赖里
 ```
 
 然后在 profile 的 `cordis.patch.yml`（用户 patch 层）里追加以下内容：
@@ -318,6 +318,39 @@ ruleHits: [ { n: 3, scope: 'providers.deepseek-official/models.deepseek-flash', 
 
 ---
 
+## 400 记录与屏蔽表编辑器（v0.8.0）
+
+### 400 记录
+
+`agent/request-error` 收到 400 时，把**当时出网的那份请求**写进本机一条 JSONL 记录
+（`$DSH_HOME/sensitive-replace/400-records.jsonl`，`record400` 默认开；`record400Keep` 默认保留最近
+200 条，`record400Path` 可改路径）。记录里有请求原文、时间、会话、轮/步、provider / model、状态、
+请求字节数、消息数、可疑码位清单、命中规则编号与文件内偏移。
+
+**原文只在本机**：`sensitive_replace_status`、设置页的「400 记录索引」与日志都只给索引
+（时间、会话、轮/步、规模、可疑码位、规则编号、偏移）；看原文请直接打开这个本机文件。
+还没有 400 时不会建这个目录。
+
+### 屏蔽表编辑器（`editorGui`，默认开）
+
+装好 0.8.0 并重启 `dsh web` 后，打开 **设置 → 屏蔽表**：
+
+- 按三级结构列出 `global` / `providers.<id>` / `providers.<id>.models.<model>`；
+  每条规则可选「字面量 / 码位 / re: 正则」，旁边显示这条规则的命中次数；
+  下方是命中列表与 400 记录索引（与 `sensitive_replace_status` 同源）。
+- 「校验」只校验不落盘；「保存」按行写回，**只动改过的行，其它行与注释保留**；
+  存完按 mtime 热重载，下一次请求就生效，**不用再重启**。
+- 保存前会用插件自己的 `parseBlocklist` 校验；形态写错（如 `models:` 放错位置）会显示错误/警告并拒绝写入。
+  文件在你打开后被别处改过时返回冲突（不会覆盖新内容）。
+- 支持 YAML 锚点/别名：一份规则用 `&name` 定义、另一处用 `*name` 引用时，编辑器仍可读写；
+  一旦改到这份共享列表，就会把别名展开成各自独立的列表（之后两边不再共享）。
+- 浏览器与宿主之间，规则文本一律是 `\u{XXXX}` 码位转义形态（只含 ASCII）；
+  「在本页显示字形」只是本机页面的显示开关，不影响传输。
+- 编辑器不会自动替你写入任何规则。`editorGui: false` 可关掉这套界面与接口；
+  没有 web 服务的 profile 本来就不会注册。
+
+---
+
 ## 在插件列表里显示成什么样
 
 插件管理列表里的**名字 / 简介 / 图标**全来自包元数据，跟代码无关：
@@ -354,6 +387,10 @@ ruleHits: [ { n: 3, scope: 'providers.deepseek-official/models.deepseek-flash', 
 | stripEmojiOn400 | boolean | **false** | 允许加硬重试：只给**那一次** 400 的请求打标（按 `signal`），重试时额外剥离 emoji / 符号并**命中即销**。会污染模型上下文（占位符被照抄），默认关 |
 | notifyReplaced | boolean | true | 真的替换过时，往请求末尾追加一条给模型看的说明："占位符不是原文，别照抄进文件" |
 | fixLoneSurrogates | boolean | true | 出网前把字符串里的**孤立代理项**（半个 UTF-16 代理对）换成 U+FFFD。不修的话 provider 会把整条请求判成「非法 JSON」（`unexpected end of hex escape`）；`tool-call` 的 `arguments` 走 parse → 修 → 再序列化 |
+| record400 | boolean | true | 收到 400 时把当时出网的请求写进本机 JSONL（`$DSH_HOME/sensitive-replace/400-records.jsonl`）；原文只在本机，工具 / GUI 只给索引 |
+| record400Keep | number | 200 | 400 记录最多保留最近多少条（超出后从最旧的开始丢） |
+| record400Path | string | `$DSH_HOME/sensitive-replace/400-records.jsonl` | 400 记录文件路径 |
+| editorGui | boolean | true | 在设置页注册屏蔽表编辑器（宿主接口 `/sensitive-replace/*`）；没有 web 服务的 profile 自动跳过 |
 | aggressiveMs | number | 600000 | **已废弃**（没有窗口了）；保留字段只为旧配置不报错 |
 | aggressive | boolean | false | **已废弃**（常开剥离等于把 emoji 剥给所有请求）；保留字段只为旧配置不报错 |
 | maxRecoveries | number | 2 | 10 分钟窗口内最多重试几次（防 400 循环） |
@@ -376,7 +413,7 @@ npm install          # 装运行依赖 js-yaml 与 peer（cordis / schemastery /
 npm test             # 等价于裸 `node --test`
 ```
 
-裸 `node --test`（自动发现 `tests/` 下的用例；**别用** `node --test tests/` 或 `node --test tests`——Node 会把目录当模块入口，直接报 `MODULE_NOT_FOUND`；也别用 `node --test test/*.test.mjs` 这类通配写法——不通配展开的 shell 会跑 0 个用例假绿）。五个文件：
+裸 `node --test`（自动发现 `tests/` 下的用例；**别用** `node --test tests/` 或 `node --test tests`——Node 会把目录当模块入口，直接报 `MODULE_NOT_FOUND`；也别用 `node --test test/*.test.mjs` 这类通配写法——不通配展开的 shell 会跑 0 个用例假绿）。十二个文件：
 
 > 仓库内所有用例的 provider / model 键与规则条目都是**编造的占位符**，不含真实屏蔽词。
 
@@ -385,8 +422,15 @@ npm test             # 等价于裸 `node --test`
 - `tests/auto-v041.test.mjs`（14 条）：用假 ctx 捕获真实注册的监听器来驱动 —— `agent/pre-step` 替换且**保留消息 id / 不原地改写**、无命中与 `reject` 原样透传、空表不介入；`tools/post-execute` 替换 content 与 `tool-result` 嵌套块、value / block 形态不动；路由追踪（`agent/request` 之后套用专属规则、`agent/disposed` 后回到只 global）；开关组合、坏屏蔽表不抛；以及**根因回归**（对 `dsh-llm` 工厂产出的真实深冻结消息同样能清洗）。
 - `tests/outbound-v050.test.mjs`（8 条）：`scrubRequest` 覆盖 text/reasoning/tool-result/tool-call 参数/system 且不动原请求、保留消息 id；tool-call 参数的 JSON 安全性（占位符含引号也不破 JSON）；`llm/stream` 命中时**不调用 next、直接续到 `adapterStream`**、无命中时放行、`dispatchScrub=false` 退回只读扫描；`agent/request-error` 的 400→retry、非 400 放行、超上限放弃；400 之后**规则外的 emoji 也被加硬清洗剥离**。
 - `tests/v070.test.mjs`（8 条）：形态警告（`models:` 写错位置、顶层杂键、`global` 类型错、provider 下直接写模型名、非字符串条目只报一次、合法文档零警告）；规则编号顺序；`replaceText` 的 `sink` 回调与向后兼容；三道关口的命中落到对应规则编号且**状态输出里不含规则文本**；热重载后警告进运行日志。
+- `tests/v071.test.mjs`（9 条）：屏蔽表缺失时建空表模板、已存在不覆盖；`ensureBlocklist` 与模板内容。
+- `tests/v072.test.mjs`（4 条）：状态行里的屏蔽表存在标记；版本号对齐。
+- `tests/v073.test.mjs`（4 条）：默认不剥 emoji（配置默认 / 出网清洗 / 400 钩子三处）；纯函数对无规则文本零改动。
+- `tests/v074.test.mjs`（8 条）：400 按 `signal` 只打一次标、跨会话隔离、无 `error.message` 不重试、替换说明注入。
+- `tests/v075.test.mjs`（6 条）：孤立代理项修复（三种代理形态、tool-call 参数仍是合法 JSON、干净请求零拷贝）。
+- `tests/manifest.test.mjs`（3 条）：图标规格与 locale 契约。
+- `tests/v080.test.mjs`（18 条）：400 记录落盘/保留/按 `signal` 认人；编辑器状态与保存（注释保留、409 冲突、跨站 403、三级增删）；传输只含 ASCII；YAML 锚点/别名展开（改别名 / 改锚点 / 删锚点）；命中列表与状态一致。
 
-期望结果：**tests 46 / pass 46 / fail 0**（EXIT=0）。
+期望结果：**tests 99 / pass 99 / fail 0**（EXIT=0）。
 
 ### 30 秒手测（链路是否真通）
 
@@ -489,6 +533,10 @@ dsh plugin --profile <profile> add /abs/path/dsh-sensitive-replace-0.7.2.tgz
 
 源码 / 日志 / 输出不携带屏蔽字符字形，只以码位、计数与规则序号出现；替换位为纯 ASCII 占位符（默认 `[BLOCKED]`），明示内容被屏蔽而非静默删除。**本仓库任何文件（含 `tests/`、`samples/`、README、两个 `content-risk-interactive.*` 探测脚本与类型注释里的示例）都不含真实屏蔽词** —— 示例一律用随机低碰撞占位符（`blocklist-check-…`）或编造的 provider / model 键；真实屏蔽表只存在于使用者本机 `$DSH_HOME/sensitive-blocklist.yaml`，发布包可放心分发。
 
+> 400 记录的原文（可能含屏蔽词字形与你当时的对话内容）是**主动写在本机**的
+> `$DSH_HOME/sensitive-replace/400-records.jsonl`，用于事后查「当时到底发了什么」；
+> 不要把这个文件分享出去。工具结果、日志与设置页只给索引。
+
 > 仓库内的规则条目、provider / model 键与码位示例都可以逐条读；`sensitive_replace_status` 的 `ruleHits` / `warningList` 也只给编号、位置与次数，不含条目文本。
 
 > 也就是说：**出网前那道清洗不写日志、也不回填日志** —— 日志里保留原文，只有发往 provider 的那一份被替换。
@@ -497,6 +545,19 @@ dsh plugin --profile <profile> add /abs/path/dsh-sensitive-replace-0.7.2.tgz
 ---
 
 ## 版本变更
+
+### 0.8.0
+
+- **400 记录**：收到 400 时把当时的出网请求写进本机
+  `$DSH_HOME/sensitive-replace/400-records.jsonl`（`record400` 默认开，`record400Keep` 默认 200 条）。
+  记录含原文，但**原文只留在本机**；工具 / 日志 / 设置页只给索引（时间、会话、轮/步、规模、
+  可疑码位、命中规则编号、偏移）。
+- **屏蔽表编辑器**（设置 → 屏蔽表）：按三级结构增删改规则、保存前校验、显示每条规则的命中次数、
+  命中列表与 400 记录索引；保存按行最小改动并保留注释，存完热重载、不用重启。
+  编辑器支持 YAML 锚点/别名：改到共享列表时会把别名展开成独立列表。
+- **类型声明补齐**：`Config` 加上 `record400` / `record400Keep` / `record400Path` / `editorGui`；
+  新增 `redactRules` 与 `safeParseError` 两个导出声明。
+- 新增 `tests/v080.test.mjs`（18 条），全量 **99 条**。（0.7.3–0.7.5 的变更见 `CHANGELOG.md`。）
 
 ### 0.7.2
 
